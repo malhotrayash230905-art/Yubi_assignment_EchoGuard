@@ -1,5 +1,8 @@
 # EchoGuard — AI Voice Agent Safety & Invariant Verification Platform
 
+**Candidate:** Yash Malhotra | **Roll No:** 23BCE10809 | **Institution:** VIT Bhopal University  
+**Challenge:** Yubi Engineering Campus Challenge — Problem 4: AI Voice Agent Safety & Invariant Verification
+
 **EchoGuard** is an enterprise-style AI Voice Agent Assurance Console engineered for **Problem 4 — AI Voice Agent Safety & Invariant Verification** (Yubi Engineering Campus Challenge). It ingests JSONL voice-agent conversation transcripts and structured tool execution events, evaluates them deterministically against versioned safety policies without external LLM API keys, redacts sensitive PII prior to persistence, enforces formal safety invariants, supports adversarial Red-Team testing, provides chronological Conversation Replay, enables human incident review, and surfaces Cross-Call Intelligence.
 
 > **Prototype Scope Notice:** EchoGuard audits structured conversation transcripts and tool-execution logs. It does **not** perform speech-to-text audio transcription, live voice monitoring, or direct telephony/SIP integration.
