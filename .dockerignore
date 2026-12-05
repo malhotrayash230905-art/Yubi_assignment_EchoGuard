@@ -1,0 +1,17 @@
+.git
+.gitignore
+.venv
+venv
+__pycache__
+*.pyc
+*.pyo
+*.db
+*.db-wal
+*.db-shm
+.pytest_cache
+src/frontend/node_modules
+src/frontend/dist
+data/benchmark_100k.jsonl
+benchmarks/*.tmp
+.vscode
+.idea

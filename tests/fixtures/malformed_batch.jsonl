@@ -1,0 +1,3 @@
+{"call_id":"FIX-OK-1","agent_id":"agent-aurora-v2","started_at":"2026-12-01T09:00:00+00:00","consent_status":"granted","messages":[{"turn_id":"1","speaker":"customer","text":"Hello","timestamp":"2026-12-01T09:00:05+00:00"}],"tool_events":[]}
+{this is not valid json
+{"call_id":"FIX-BAD-SCHEMA","agent_id":"agent-aurora-v2","started_at":"not-a-timestamp","consent_status":"granted","messages":[]}

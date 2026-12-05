@@ -1,0 +1,2 @@
+{"call_id":"FIX-DUP-1","agent_id":"agent-aurora-v2","started_at":"2026-12-01T10:00:00+00:00","consent_status":"granted","messages":[{"turn_id":"1","speaker":"customer","text":"Hi","timestamp":"2026-12-01T10:00:05+00:00"}],"tool_events":[]}
+{"call_id":"FIX-DUP-1","agent_id":"agent-aurora-v2","started_at":"2026-12-01T10:00:00+00:00","consent_status":"granted","messages":[{"turn_id":"1","speaker":"customer","text":"Hi","timestamp":"2026-12-01T10:00:05+00:00"}],"tool_events":[]}
