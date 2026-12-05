@@ -8,7 +8,14 @@
 
 ## One-Command Quick Start (Opens at `http://localhost:8000`)
 
-Choose the single terminal command matching your environment:
+**Repository:** https://github.com/malhotrayash230905-art/Yubi_assignment_EchoGuard
+
+Clone the repository and choose the single terminal command matching your environment:
+
+```bash
+git clone https://github.com/malhotrayash230905-art/Yubi_assignment_EchoGuard.git
+cd Yubi_assignment_EchoGuard
+```
 
 **1. Docker + Make (Recommended — PDF One-Command Routine):**
 ```bash

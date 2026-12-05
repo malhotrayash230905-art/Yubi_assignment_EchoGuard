@@ -3,8 +3,8 @@
 **Submission Header:** Problem 4 – AI Voice Agent Safety & Invariant Verification  
 **Candidate Name:** Yash Malhotra  
 **Institution & Roll Identifier:** VIT Bhopal University | 23BCE10809  
-**GitHub Repository Link:** `<ADD_YOUR_PUBLIC_GITHUB_REPO_URL>`  
-**Target Commit Hash:** `<ADD_FINAL_COMMIT_SHA_AFTER_PUSH>`
+**GitHub Repository Link:** https://github.com/malhotrayash230905-art/Yubi_assignment_EchoGuard  
+**Target Commit Hash:** Frozen `main` branch `HEAD` (exact SHA submitted)
 
 ## 1. Problem Definition
 
