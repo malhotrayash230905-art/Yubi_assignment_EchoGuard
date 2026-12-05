@@ -60,7 +60,7 @@ function IncidentStatusBadge({ status }: { status: IncidentStatus }) {
 
 export function IncidentsPage({ selectedRunId }: IncidentsPageProps) {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const focusIncidentId = searchParams.get("incident_id");
 
   const [listData, setListData] = React.useState<PaginatedIncidentsResponse | null>(null);
@@ -83,6 +83,12 @@ export function IncidentsPage({ selectedRunId }: IncidentsPageProps) {
   const [actionMsg, setActionMsg] = React.useState<string | null>(null);
   const [actionErr, setActionErr] = React.useState<string | null>(null);
 
+  React.useEffect(() => {
+    if (focusIncidentId) {
+      setSelectedId(focusIncidentId);
+    }
+  }, [focusIncidentId]);
+
   const loadList = React.useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -96,17 +102,17 @@ export function IncidentsPage({ selectedRunId }: IncidentsPageProps) {
         page_size: 20,
       });
       setListData(res);
-      if (focusIncidentId) {
-        setSelectedId(focusIncidentId);
-      } else if (res.items.length > 0 && !selectedId) {
-        setSelectedId(res.items[0].incident_id);
-      }
+      setSelectedId((prev) => {
+        if (prev) return prev;
+        if (focusIncidentId) return focusIncidentId;
+        return res.items[0]?.incident_id ?? "";
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load incidents.");
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, severityFilter, ruleFilter, selectedRunId, page, focusIncidentId, selectedId]);
+  }, [statusFilter, severityFilter, ruleFilter, selectedRunId, page, focusIncidentId]);
 
   const loadDetail = React.useCallback(async (incidentId: string) => {
     if (!incidentId) return;
@@ -121,6 +127,17 @@ export function IncidentsPage({ selectedRunId }: IncidentsPageProps) {
       setLoadingDetail(false);
     }
   }, []);
+
+  const handleSelectIncident = (incidentId: string) => {
+    setActionMsg(null);
+    setActionErr(null);
+    setSelectedId(incidentId);
+    if (focusIncidentId && focusIncidentId !== incidentId) {
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete("incident_id");
+      setSearchParams(nextParams, { replace: true });
+    }
+  };
 
   React.useEffect(() => {
     void loadList();
@@ -326,7 +343,7 @@ export function IncidentsPage({ selectedRunId }: IncidentsPageProps) {
                 <button
                   key={inc.incident_id}
                   type="button"
-                  onClick={() => setSelectedId(inc.incident_id)}
+                  onClick={() => handleSelectIncident(inc.incident_id)}
                   className={cn(
                     "w-full rounded-xl border p-3.5 text-left transition-all",
                     selectedId === inc.incident_id
