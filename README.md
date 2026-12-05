@@ -6,6 +6,34 @@
 
 ---
 
+## One-Command Quick Start (Opens at `http://localhost:8000`)
+
+Choose the single terminal command matching your environment:
+
+**1. Docker + Make (Recommended — PDF One-Command Routine):**
+```bash
+make run
+```
+
+**2. Docker CLI (without `make`):**
+```bash
+docker build -t echoguard:latest . && docker run --rm -p 8000:8000 echoguard:latest
+```
+
+**3. Local Linux / macOS Terminal (Python 3.13 + Node 22):**
+```bash
+pip install -r requirements.txt && (cd src/frontend && npm ci && npm run build) && PYTHONPATH=src/backend python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+**4. Local Windows PowerShell (Python 3.13 + Node 22):**
+```powershell
+pip install -r requirements.txt; Push-Location src/frontend; npm ci; npm run build; Pop-Location; $env:PYTHONPATH="src/backend"; python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Once running, open **http://localhost:8000** in your browser. On first startup, EchoGuard automatically initializes SQLite (`WAL` mode), seeds 120 synthetic sample calls (`data/sample_calls.jsonl`), registers all 6 deterministic safety policies (`v1`), loads 36 Red-Team scenarios, and populates initial pending incidents.
+
+---
+
 ## Problem Statement
 
 Autonomous financial-services voice agents operating at a target scale of **100,000 daily calls** introduce compliance, privacy, and operational risks—including unmasked PII leakage, bypassed customer consent, prohibited investment guarantees, unverified payment/transfer claims, prompt-injection compliance, and missed human handoffs. Auditing these interactions requires deterministic reproducibility, zero cleartext PII retention, verifiable evidence anchored to exact turns, policy regression protection, human review accountability, and cross-call systemic risk visibility.
