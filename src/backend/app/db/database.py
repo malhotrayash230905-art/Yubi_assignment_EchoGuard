@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Iterator
+from typing import Generator
 
 from app.core.config import settings
 
@@ -108,13 +108,13 @@ class DatabaseManager:
         )
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA journal_mode=WAL;")
-        conn.execute(f"PRAGMA busy_timeout={int(self.busy_timeout_ms)};")
+        conn.execute(f"PRAGMA busy_timeout={self.busy_timeout_ms};")
         conn.execute("PRAGMA foreign_keys=ON;")
         conn.execute("PRAGMA synchronous=NORMAL;")
         return conn
 
     @contextmanager
-    def transaction(self) -> Iterator[sqlite3.Connection]:
+    def transaction(self) -> Generator[sqlite3.Connection, None, None]:
         conn = self.connect()
         try:
             conn.execute("BEGIN;")

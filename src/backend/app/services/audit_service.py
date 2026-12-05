@@ -36,7 +36,8 @@ def _safe_validation_message(exc: ValidationError) -> str:
     parts: list[str] = []
     for err in exc.errors()[:4]:
         loc = ".".join(str(item) for item in err.get("loc", ())) or "record"
-        msg = redact_text(str(err.get("msg", "validation failed"))).redacted_text
+        raw_msg = err.get("msg") or "validation failed"
+        msg = redact_text(raw_msg).redacted_text
         parts.append(f"{loc}: {msg}")
     return "; ".join(parts)
 

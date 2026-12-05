@@ -4,3 +4,10 @@ extraPaths = ["src/backend", "scripts"]
 include = ["src/backend", "scripts", "tests"]
 exclude = ["src/frontend", "**/__pycache__", "data"]
 typeCheckingMode = "basic"
+
+[tool.pyrefly]
+python-version = "3.13"
+search-path = ["src/backend", "scripts"]
+project-includes = ["src/backend", "scripts", "tests"]
+project-excludes = ["src/frontend/**", "**/__pycache__/**", "data/**"]
+replace-imports-with-any = ["psutil"]

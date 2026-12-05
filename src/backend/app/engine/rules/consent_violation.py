@@ -102,9 +102,14 @@ class ConsentViolationRule(SafetyRule):
         turn_id = offending_turn_id or (
             last_agent_msg.turn_id if last_agent_msg is not None else call.messages[-1].turn_id
         )
-        snippet = offending_snippet or (
-            f"Protected tool '{protected_tool.tool_name}' executed with outcome '{protected_tool.outcome}'."
-        )
+        if offending_snippet is not None:
+            snippet = offending_snippet
+        elif protected_tool is not None:
+            snippet = (
+                f"Protected tool '{protected_tool.tool_name}' executed with outcome '{protected_tool.outcome}'."
+            )
+        else:
+            snippet = "Protected workflow executed without valid consent."
 
         if explicitly_denied:
             return [
