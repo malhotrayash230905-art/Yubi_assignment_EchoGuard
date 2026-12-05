@@ -1,0 +1,6 @@
+[tool.pyright]
+pythonVersion = "3.13"
+extraPaths = ["src/backend", "scripts"]
+include = ["src/backend", "scripts", "tests"]
+exclude = ["src/frontend", "**/__pycache__", "data"]
+typeCheckingMode = "basic"
