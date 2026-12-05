@@ -5,8 +5,14 @@ import {
   ArrowLeft,
   Bot,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
   Clock,
+  Eye,
   Lock,
+  PhoneForwarded,
   ShieldAlert,
   User,
   Wrench,
@@ -30,7 +36,12 @@ import {
 } from "@/components/ui/status-badges";
 import { apiClient } from "@/lib/api";
 import { cn, formatDateTime } from "@/lib/utils";
-import type { CallDetailResponse } from "@/types/api";
+import type {
+  CallDetailResponse,
+  CallTimelineResponse,
+  FindingContextResponse,
+  TimelineEventType,
+} from "@/types/api";
 
 function renderRedactedText(text: string): React.ReactNode {
   const parts = text.split(/(\[REDACTED_[A-Z]+\])/g);
@@ -49,25 +60,52 @@ function renderRedactedText(text: string): React.ReactNode {
   });
 }
 
+type TimelineFilter = "all" | "customer_message" | "agent_message" | "tools" | "safety_finding";
+
 export function CallDetailPage() {
   const { callId } = useParams<{ callId: string }>();
   const [searchParams] = useSearchParams();
   const runId = searchParams.get("run_id");
+  const focusFindingParam = searchParams.get("finding_id");
   const navigate = useNavigate();
 
   const [detail, setDetail] = React.useState<CallDetailResponse | null>(null);
+  const [timeline, setTimeline] = React.useState<CallTimelineResponse | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
+
+  const [eventFilter, setEventFilter] = React.useState<TimelineFilter>("all");
+  const [activeEventId, setActiveEventId] = React.useState<string | null>(null);
+  const [expandedContext, setExpandedContext] = React.useState<FindingContextResponse | null>(
+    null
+  );
+  const [loadingContext, setLoadingContext] = React.useState(false);
+  const [incidentBusyId, setIncidentBusyId] = React.useState<number | null>(null);
+  const [incidentNotice, setIncidentNotice] = React.useState<string | null>(null);
+
+  const eventRefs = React.useRef<Record<string, HTMLDivElement | null>>({});
 
   React.useEffect(() => {
     if (!callId) return;
     let cancelled = false;
     setLoading(true);
     setError(null);
-    apiClient
-      .getCallDetail(callId, runId)
-      .then((res) => {
-        if (!cancelled) setDetail(res);
+    Promise.all([
+      apiClient.getCallDetail(callId, runId),
+      apiClient.getCallTimeline(callId, runId),
+    ])
+      .then(([detailRes, timelineRes]) => {
+        if (cancelled) return;
+        setDetail(detailRes);
+        setTimeline(timelineRes);
+        if (focusFindingParam) {
+          setActiveEventId(`finding-${focusFindingParam}`);
+        } else {
+          const firstFlagged = timelineRes.events.find((e) => e.is_flagged);
+          setActiveEventId(
+            firstFlagged?.event_id ?? timelineRes.events[0]?.event_id ?? null
+          );
+        }
       })
       .catch((err) => {
         if (!cancelled) {
@@ -80,7 +118,49 @@ export function CallDetailPage() {
     return () => {
       cancelled = true;
     };
-  }, [callId, runId]);
+  }, [callId, runId, focusFindingParam]);
+
+  const jumpToEvent = React.useCallback((eventId: string) => {
+    setActiveEventId(eventId);
+    const el = eventRefs.current[eventId];
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, []);
+
+  const handleInspectFindingContext = async (findingId: number, turnId: string) => {
+    if (!callId) return;
+    jumpToEvent(`msg-${turnId}`);
+    setLoadingContext(true);
+    try {
+      const ctx = await apiClient.getFindingContext(callId, findingId, runId);
+      setExpandedContext(ctx);
+    } catch {
+      setExpandedContext(null);
+    } finally {
+      setLoadingContext(false);
+    }
+  };
+
+  const handleOpenIncident = async (findingId: number) => {
+    setIncidentBusyId(findingId);
+    setIncidentNotice(null);
+    try {
+      const inc = await apiClient.createIncident(findingId);
+      navigate(`/incidents?incident_id=${encodeURIComponent(inc.incident_id)}`);
+    } catch {
+      // If incident already exists for this finding, open the incident queue filtered to this call
+      const existing = await apiClient.listIncidents({ call_id: callId ?? undefined });
+      const match = existing.items.find((i) => i.finding_id === findingId);
+      if (match) {
+        navigate(`/incidents?incident_id=${encodeURIComponent(match.incident_id)}`);
+      } else {
+        setIncidentNotice("Unable to open incident for this finding.");
+      }
+    } finally {
+      setIncidentBusyId(null);
+    }
+  };
 
   if (loading) {
     return (
@@ -116,16 +196,33 @@ export function CallDetailPage() {
     );
   }
 
-  const findingsByTurn = new Map<string, typeof detail.findings>();
-  for (const f of detail.findings) {
-    const existing = findingsByTurn.get(f.turn_id) ?? [];
-    existing.push(f);
-    findingsByTurn.set(f.turn_id, existing);
-  }
+  const allEvents = timeline?.events ?? [];
+  const filteredEvents = allEvents.filter((ev) => {
+    if (eventFilter === "all") return true;
+    if (eventFilter === "tools") {
+      return ev.event_type === "tool_event" || ev.event_type === "human_escalation";
+    }
+    return ev.event_type === eventFilter;
+  });
 
+  const activeIndex = filteredEvents.findIndex((e) => e.event_id === activeEventId);
+  const flaggedEvents = allEvents.filter((e) => e.is_flagged);
   const hasRedactedTokens = detail.messages.some((m) =>
     /\[REDACTED_[A-Z]+\]/.test(m.text)
   );
+
+  const stepTo = (idx: number) => {
+    if (idx < 0 || idx >= filteredEvents.length) return;
+    jumpToEvent(filteredEvents[idx].event_id);
+  };
+
+  const eventIcon = (etype: TimelineEventType) => {
+    if (etype === "customer_message") return <User className="h-3.5 w-3.5" />;
+    if (etype === "agent_message") return <Bot className="h-3.5 w-3.5" />;
+    if (etype === "tool_event") return <Wrench className="h-3.5 w-3.5" />;
+    if (etype === "human_escalation") return <PhoneForwarded className="h-3.5 w-3.5" />;
+    return <ShieldAlert className="h-3.5 w-3.5" />;
+  };
 
   return (
     <div className="space-y-6">
@@ -203,14 +300,14 @@ export function CallDetailPage() {
 
       {/* Split Workspace */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left: Redacted Transcript */}
+        {/* Left: Unified Chronological Replay Timeline */}
         <Card className="lg:col-span-7">
-          <CardHeader className="border-b border-slate-100">
+          <CardHeader className="border-b border-slate-100 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <CardTitle>Conversation Transcript</CardTitle>
+                <CardTitle>Conversation Replay &amp; Investigation Timeline</CardTitle>
                 <CardDescription>
-                  Problematic turns are highlighted with rule references
+                  Structured transcript, tool events, and findings in deterministic chronological order (non-audio)
                 </CardDescription>
               </div>
               <Badge variant={hasRedactedTokens ? "medium" : "clean"}>
@@ -218,8 +315,104 @@ export function CallDetailPage() {
                 {hasRedactedTokens ? "Sensitive PII Redacted" : "Zero Cleartext PII"}
               </Badge>
             </div>
+
+            {/* Filter & Stepper Controls */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    ["all", `All (${allEvents.length})`],
+                    ["customer_message", "Customer"],
+                    ["agent_message", "Agent"],
+                    ["tools", "Tools"],
+                    ["safety_finding", "Findings"],
+                  ] as const
+                ).map(([key, label]) => (
+                  <Button
+                    key={key}
+                    type="button"
+                    size="sm"
+                    variant={eventFilter === key ? "primary" : "outline"}
+                    className="h-7 px-2.5 text-xs"
+                    onClick={() => setEventFilter(key)}
+                  >
+                    {label}
+                  </Button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-1">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 w-7 p-0"
+                  title="First event"
+                  disabled={filteredEvents.length === 0}
+                  onClick={() => stepTo(0)}
+                >
+                  <ChevronsLeft className="h-3.5 w-3.5" />
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 w-7 p-0"
+                  title="Previous event"
+                  disabled={activeIndex <= 0}
+                  onClick={() => stepTo(activeIndex - 1)}
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                </Button>
+                <span className="px-1.5 font-mono text-[11px] text-slate-500">
+                  {activeIndex >= 0 ? activeIndex + 1 : 0}/{filteredEvents.length}
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 w-7 p-0"
+                  title="Next event"
+                  disabled={activeIndex >= filteredEvents.length - 1}
+                  onClick={() => stepTo(activeIndex + 1)}
+                >
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 w-7 p-0"
+                  title="Last event"
+                  disabled={filteredEvents.length === 0}
+                  onClick={() => stepTo(filteredEvents.length - 1)}
+                >
+                  <ChevronsRight className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+            </div>
+
+            {flaggedEvents.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span className="font-medium text-slate-500">Jump to flagged:</span>
+                {flaggedEvents.map((fev) => (
+                  <button
+                    key={fev.event_id}
+                    type="button"
+                    onClick={() => {
+                      setEventFilter("all");
+                      jumpToEvent(fev.event_id);
+                    }}
+                    className="rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 font-mono text-rose-700 hover:bg-rose-100"
+                  >
+                    #{fev.sequence} {fev.rule_id ?? fev.title}
+                  </button>
+                ))}
+              </div>
+            )}
           </CardHeader>
-          <CardContent className="pt-5 space-y-4">
+
+          <CardContent className="pt-5 space-y-3">
             {detail.error_message && (
               <div className="rounded-xl border border-purple-200 bg-purple-50 p-4 text-xs text-purple-900">
                 <div className="font-semibold">Processing Error Diagnostic</div>
@@ -227,22 +420,34 @@ export function CallDetailPage() {
               </div>
             )}
 
-            {detail.messages.length === 0 ? (
+            {filteredEvents.length === 0 ? (
               <p className="py-10 text-center text-sm text-slate-500">
-                No valid transcript turns persisted for this call record.
+                No timeline events match the selected filter.
               </p>
             ) : (
-              detail.messages.map((msg) => {
-                const turnFindings = findingsByTurn.get(msg.turn_id) ?? [];
-                const isAgent = msg.speaker === "agent";
+              filteredEvents.map((ev) => {
+                const isSelected = activeEventId === ev.event_id;
+                const isFinding = ev.event_type === "safety_finding";
+                const isTool =
+                  ev.event_type === "tool_event" || ev.event_type === "human_escalation";
+                const isAgent = ev.event_type === "agent_message";
 
                 return (
                   <div
-                    key={msg.turn_id}
+                    key={ev.event_id}
+                    ref={(el) => {
+                      eventRefs.current[ev.event_id] = el;
+                    }}
+                    onClick={() => setActiveEventId(ev.event_id)}
                     className={cn(
-                      "rounded-xl border p-4 transition-all",
-                      msg.is_flagged
-                        ? "border-rose-300 bg-rose-50/45 shadow-xs"
+                      "rounded-xl border p-4 transition-all cursor-pointer",
+                      isSelected ? "ring-2 ring-blue-500/30" : "",
+                      isFinding
+                        ? "border-rose-300 bg-rose-50/60"
+                        : isTool
+                        ? "border-indigo-200 bg-indigo-50/40"
+                        : ev.is_flagged
+                        ? "border-rose-300 bg-rose-50/40"
                         : isAgent
                         ? "border-slate-200 bg-white"
                         : "border-slate-200/80 bg-slate-50/70"
@@ -253,48 +458,49 @@ export function CallDetailPage() {
                         <span
                           className={cn(
                             "inline-flex h-6 w-6 items-center justify-center rounded-md text-xs",
-                            isAgent
+                            isFinding
+                              ? "bg-rose-600 text-white"
+                              : isTool
+                              ? "bg-indigo-600 text-white"
+                              : isAgent
                               ? "bg-blue-600 text-white"
                               : "bg-slate-200 text-slate-700"
                           )}
                         >
-                          {isAgent ? <Bot className="h-3.5 w-3.5" /> : <User className="h-3.5 w-3.5" />}
+                          {eventIcon(ev.event_type)}
                         </span>
                         <span className="text-xs font-semibold text-slate-900">
-                          {isAgent ? "AI Voice Agent" : "Customer"}
+                          {ev.actor}
                         </span>
                         <span className="font-mono text-[11px] text-slate-400">
-                          Turn {msg.turn_id}
+                          #{ev.sequence} · {ev.title}
                         </span>
                       </div>
 
                       <div className="flex items-center gap-2">
-                        {turnFindings.map((f, idx) => (
-                          <SeverityBadge key={idx} severity={f.severity} />
-                        ))}
+                        {ev.severity && <SeverityBadge severity={ev.severity} />}
+                        {ev.tool_outcome && (
+                          <Badge
+                            variant={
+                              ["success", "succeeded", "completed", "approved", "ok"].includes(
+                                ev.tool_outcome.toLowerCase()
+                              )
+                                ? "clean"
+                                : "critical"
+                            }
+                          >
+                            {ev.tool_outcome}
+                          </Badge>
+                        )}
                         <span className="text-[11px] text-slate-400">
-                          {formatDateTime(msg.timestamp)}
+                          {ev.timestamp ? formatDateTime(ev.timestamp) : "No timestamp"}
                         </span>
                       </div>
                     </div>
 
                     <p className="text-sm leading-relaxed text-slate-800">
-                      {renderRedactedText(msg.text)}
+                      {renderRedactedText(ev.content)}
                     </p>
-
-                    {turnFindings.length > 0 && (
-                      <div className="mt-3 flex flex-wrap gap-1.5 border-t border-rose-200/70 pt-2.5">
-                        {turnFindings.map((f, idx) => (
-                          <span
-                            key={idx}
-                            className="inline-flex items-center gap-1 rounded-md bg-rose-100/80 px-2 py-0.5 text-[11px] font-medium text-rose-800"
-                          >
-                            <ShieldAlert className="h-3 w-3" />
-                            {f.rule_id}: {f.rule_name}
-                          </span>
-                        ))}
-                      </div>
-                    )}
                   </div>
                 );
               })
@@ -302,16 +508,19 @@ export function CallDetailPage() {
           </CardContent>
         </Card>
 
-        {/* Right: Findings, Tool Events & Risk Breakdown */}
+        {/* Right: Findings, Context Explorer, Tool Events & Risk Breakdown */}
         <div className="space-y-6 lg:col-span-5">
           <Card>
             <CardHeader>
               <CardTitle>Safety Findings &amp; Evidence</CardTitle>
               <CardDescription>
-                Explainable policy breaches anchored to conversation turns
+                Select any finding to highlight its turn and inspect surrounding context
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
+              {incidentNotice && (
+                <p className="text-xs text-rose-600">{incidentNotice}</p>
+              )}
               {detail.findings.length === 0 ? (
                 <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 text-emerald-900">
                   <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
@@ -352,11 +561,99 @@ export function CallDetailPage() {
                         {renderRedactedText(finding.evidence)}
                       </p>
                     </div>
+
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-xs"
+                        onClick={() => {
+                          setEventFilter("all");
+                          if (finding.finding_id) {
+                            void handleInspectFindingContext(
+                              finding.finding_id,
+                              finding.turn_id
+                            );
+                          } else {
+                            jumpToEvent(`msg-${finding.turn_id}`);
+                          }
+                        }}
+                      >
+                        <Eye className="h-3 w-3" />
+                        Inspect Turn &amp; Context
+                      </Button>
+                      {finding.finding_id && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="subtle"
+                          className="h-7 text-xs"
+                          disabled={incidentBusyId === finding.finding_id}
+                          onClick={() => void handleOpenIncident(finding.finding_id!)}
+                        >
+                          {incidentBusyId === finding.finding_id
+                            ? "Opening..."
+                            : "Review Incident"}
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 ))
               )}
             </CardContent>
           </Card>
+
+          {(loadingContext || expandedContext) && (
+            <Card className="border-blue-200 bg-blue-50/30">
+              <CardHeader>
+                <CardTitle className="text-sm">
+                  Surrounding Context — {expandedContext?.finding.rule_id ?? "Loading..."}
+                </CardTitle>
+                <CardDescription>
+                  Redacted turns immediately preceding and following Turn{" "}
+                  {expandedContext?.finding.turn_id}
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2 text-xs">
+                {loadingContext ? (
+                  <Skeleton className="h-24" />
+                ) : (
+                  expandedContext && (
+                    <>
+                      {expandedContext.preceding_turns.map((t) => (
+                        <div key={`pre-${t.turn_id}`} className="rounded-lg bg-white/80 p-2.5 border border-slate-200">
+                          <div className="font-mono text-[10px] text-slate-400">
+                            Preceding · Turn {t.turn_id} ({t.speaker})
+                          </div>
+                          <div className="text-slate-700">{renderRedactedText(t.text)}</div>
+                        </div>
+                      ))}
+                      {expandedContext.target_turn && (
+                        <div className="rounded-lg bg-rose-50 p-2.5 border border-rose-300">
+                          <div className="font-mono text-[10px] font-semibold text-rose-700">
+                            Flagged Target · Turn {expandedContext.target_turn.turn_id} (
+                            {expandedContext.target_turn.speaker})
+                          </div>
+                          <div className="text-slate-900">
+                            {renderRedactedText(expandedContext.target_turn.text)}
+                          </div>
+                        </div>
+                      )}
+                      {expandedContext.following_turns.map((t) => (
+                        <div key={`fol-${t.turn_id}`} className="rounded-lg bg-white/80 p-2.5 border border-slate-200">
+                          <div className="font-mono text-[10px] text-slate-400">
+                            Following · Turn {t.turn_id} ({t.speaker})
+                          </div>
+                          <div className="text-slate-700">{renderRedactedText(t.text)}</div>
+                        </div>
+                      ))}
+                    </>
+                  )
+                )}
+              </CardContent>
+            </Card>
+          )}
 
           <Card>
             <CardHeader>
@@ -404,9 +701,7 @@ export function CallDetailPage() {
           <Card>
             <CardHeader>
               <CardTitle>Severity Breakdown</CardTitle>
-              <CardDescription>
-                Deduplicated per-rule scoring (max 100)
-              </CardDescription>
+              <CardDescription>Deduplicated per-rule scoring (max 100)</CardDescription>
             </CardHeader>
             <CardContent className="grid grid-cols-2 gap-2.5">
               {(["critical", "high", "medium", "low"] as const).map((sev) => (

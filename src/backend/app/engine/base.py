@@ -4,9 +4,13 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from app.engine.scoring import SEVERITY_WEIGHTS
 from app.models.schemas import CallRecordInput, RuleMetadata, Severity
+
+if TYPE_CHECKING:
+    from app.models.policy import RulePolicyConfig
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,6 +34,12 @@ class SafetyRule(ABC):
     severity: Severity
     category: str
     enabled: bool = True
+
+    def __init__(self, config: RulePolicyConfig | None = None) -> None:
+        self.config = config
+        if config is not None:
+            self.enabled = config.enabled
+            self.severity = config.severity
 
     def metadata(self) -> RuleMetadata:
         return RuleMetadata(

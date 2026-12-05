@@ -44,16 +44,17 @@ class AuditRepository:
         filename: str,
         source_type: SourceType,
         created_at: datetime | None = None,
+        policy_version_id: str | None = None,
     ) -> None:
         ts = (created_at or datetime.now(timezone.utc)).isoformat()
         with self.db.transaction() as conn:
             conn.execute(
                 """
                 INSERT INTO audit_runs (
-                    run_id, filename, source_type, status, created_at
-                ) VALUES (?, ?, ?, 'completed', ?)
+                    run_id, filename, source_type, status, created_at, policy_version_id
+                ) VALUES (?, ?, ?, 'completed', ?, ?)
                 """,
-                (run_id, filename, source_type, ts),
+                (run_id, filename, source_type, ts, policy_version_id),
             )
 
     def insert_call_batch(
@@ -240,6 +241,9 @@ class AuditRepository:
             avg_latency_ms=row["avg_latency_ms"],
             processing_time_ms=row["processing_time_ms"],
             created_at=datetime.fromisoformat(row["created_at"]),
+            policy_version_id=(
+                row["policy_version_id"] if "policy_version_id" in row.keys() else None
+            ),
         )
 
     def list_audit_runs(self, limit: int = 50) -> list[AuditRunSummary]:
@@ -438,6 +442,7 @@ class AuditRepository:
 
             findings = [
                 FindingRecord(
+                    finding_id=int(row["id"]),
                     rule_id=row["rule_id"],
                     rule_name=row["rule_name"],
                     severity=row["severity"],

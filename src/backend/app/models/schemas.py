@@ -147,6 +147,7 @@ class RuleMetadata(BaseModel):
 class FindingRecord(BaseModel):
     """Redacted, explainable finding generated for a specific conversation turn."""
 
+    finding_id: int | None = None
     rule_id: str
     rule_name: str
     severity: Severity
@@ -208,6 +209,7 @@ class AuditRunSummary(BaseModel):
     avg_latency_ms: float
     processing_time_ms: float
     created_at: datetime
+    policy_version_id: str | None = None
 
 
 class AuditUploadResponse(BaseModel):

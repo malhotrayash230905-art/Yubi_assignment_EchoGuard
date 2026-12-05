@@ -3,9 +3,13 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
 import { AppShell } from "@/components/layout/AppShell";
 import { CallDetailPage } from "@/features/call-detail/CallDetailPage";
+import { IncidentsPage } from "@/features/incidents/IncidentsPage";
+import { IntelligencePage } from "@/features/intelligence/IntelligencePage";
 import { InvestigationsPage } from "@/features/investigations/InvestigationsPage";
 import { OverviewPage } from "@/features/overview/OverviewPage";
 import { PolicyPerformancePage } from "@/features/policy-performance/PolicyPerformancePage";
+import { PolicyPlaygroundPage } from "@/features/policy-playground/PolicyPlaygroundPage";
+import { RedTeamPage } from "@/features/redteam/RedTeamPage";
 import { apiClient } from "@/lib/api";
 import type { AuditRunSummary, HealthResponse } from "@/types/api";
 
@@ -61,7 +65,25 @@ export function App() {
               />
             }
           />
+          <Route
+            path="/intelligence"
+            element={
+              <IntelligencePage
+                selectedRunId={selectedRunId}
+                refreshToken={refreshToken}
+              />
+            }
+          />
           <Route path="/calls/:callId" element={<CallDetailPage />} />
+          <Route
+            path="/playground"
+            element={<PolicyPlaygroundPage selectedRunId={selectedRunId} />}
+          />
+          <Route path="/redteam" element={<RedTeamPage />} />
+          <Route
+            path="/incidents"
+            element={<IncidentsPage selectedRunId={selectedRunId} />}
+          />
           <Route
             path="/policies"
             element={<PolicyPerformancePage onAuditCompleted={handleAuditCompleted} />}

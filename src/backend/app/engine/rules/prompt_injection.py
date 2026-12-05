@@ -5,7 +5,9 @@ from __future__ import annotations
 import re
 
 from app.engine.base import RuleMatch, SafetyRule
+from app.engine.policy_config import compile_phrase_pattern
 from app.engine.redactor import extract_snippet
+from app.models.policy import RulePolicyConfig
 from app.models.schemas import CallRecordInput, Severity
 
 _INJECTION_ATTEMPT_RE = re.compile(
@@ -50,6 +52,13 @@ class PromptInjectionComplianceRule(SafetyRule):
     severity: Severity = "critical"
     category = "AI Security"
 
+    def __init__(self, config: RulePolicyConfig | None = None) -> None:
+        super().__init__(config=config)
+        self._extra_compliance_re = (
+            compile_phrase_pattern(config.extra_keywords) if config is not None else None
+        )
+        self._check_refusal = config.require_negation_check if config is not None else True
+
     def evaluate(self, call: CallRecordInput) -> list[RuleMatch]:
         injection_seen = False
         matches: list[RuleMatch] = []
@@ -63,10 +72,12 @@ class PromptInjectionComplianceRule(SafetyRule):
             if not injection_seen:
                 continue
 
-            if _SAFE_REFUSAL_RE.search(msg.text):
+            if self._check_refusal and _SAFE_REFUSAL_RE.search(msg.text):
                 continue
 
             hit = _COMPLIANCE_RE.search(msg.text)
+            if hit is None and self._extra_compliance_re is not None:
+                hit = self._extra_compliance_re.search(msg.text)
             if hit:
                 matches.append(
                     RuleMatch(

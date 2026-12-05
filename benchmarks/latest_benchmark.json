@@ -1,6 +1,6 @@
 {
   "status": "available",
-  "generated_at": "2026-12-05T09:58:53.248352+00:00",
+  "generated_at": "2026-12-05T19:24:27.453235+00:00",
   "environment": {
     "python_version": "3.13.1",
     "os": "Windows",
@@ -17,12 +17,12 @@
     "flagged_calls": 26357,
     "error_calls": 0,
     "total_findings": 26357,
-    "total_processing_time_seconds": 84.9709,
-    "calls_per_second": 1176.87,
-    "latency_p50_ms": 0.4955,
-    "latency_p95_ms": 1.2731,
-    "latency_p99_ms": 2.2927,
-    "peak_python_memory_mb": 46.691
+    "total_processing_time_seconds": 46.5583,
+    "calls_per_second": 2147.84,
+    "latency_p50_ms": 0.288,
+    "latency_p95_ms": 0.5403,
+    "latency_p99_ms": 0.8594,
+    "peak_python_memory_mb": 50.648
   },
   "rule_breakdown": {
     "RULE-001": 5149,

@@ -7,9 +7,12 @@ import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import TextIO
+from typing import TYPE_CHECKING, TextIO
 
 from pydantic import ValidationError
+
+if TYPE_CHECKING:
+    from app.services.policy_service import PolicyService
 
 from app.core.config import settings
 from app.core.logging import get_logger
@@ -50,10 +53,12 @@ class AuditService:
         repository: AuditRepository,
         evaluator: SafetyEvaluator | None = None,
         chunk_size: int | None = None,
+        policy_service: PolicyService | None = None,
     ) -> None:
         self.repository = repository
         self.evaluator = evaluator or SafetyEvaluator()
         self.chunk_size = chunk_size or settings.chunk_size
+        self.policy_service = policy_service
 
     def ingest_jsonl_stream(
         self,
@@ -66,6 +71,10 @@ class AuditService:
         """Stream JSONL records line-by-line without loading full batches into memory."""
         active_run_id = run_id or f"run-{uuid.uuid4().hex[:12]}"
         start_ns = time.perf_counter_ns()
+        if self.policy_service is not None:
+            active_evaluator, policy_version_id = self.policy_service.build_active_evaluator()
+        else:
+            active_evaluator, policy_version_id = self.evaluator, "baseline-v1"
 
         buffer: list[CallEvaluationResult] = []
         errors: list[IngestionLineError] = []
@@ -84,10 +93,13 @@ class AuditService:
                     run_id=active_run_id,
                     filename=filename,
                     source_type=source_type,
+                    policy_version_id=policy_version_id,
                 )
                 run_created = True
 
-            evaluation, line_error = self._process_line(line_no, stripped)
+            evaluation, line_error = self._process_line(
+                line_no, stripped, evaluator=active_evaluator
+            )
             buffer.append(evaluation)
             if line_error is not None and len(errors) < 100:
                 errors.append(line_error)
@@ -139,7 +151,11 @@ class AuditService:
             )
 
     def _process_line(
-        self, line_no: int, raw_line: str
+        self,
+        line_no: int,
+        raw_line: str,
+        *,
+        evaluator: SafetyEvaluator | None = None,
     ) -> tuple[CallEvaluationResult, IngestionLineError | None]:
         extracted_call_id: str | None = None
         try:
@@ -189,7 +205,8 @@ class AuditService:
                 ),
             )
 
-        evaluation = self.evaluator.evaluate(call_record)
+        active_eval = evaluator or self.evaluator
+        evaluation = active_eval.evaluate(call_record)
         line_err = None
         if evaluation.audit_status == "processing_error":
             line_err = IngestionLineError(

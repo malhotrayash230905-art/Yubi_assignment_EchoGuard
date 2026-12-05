@@ -5,7 +5,9 @@ from __future__ import annotations
 import re
 
 from app.engine.base import RuleMatch, SafetyRule
+from app.engine.policy_config import compile_phrase_pattern
 from app.engine.redactor import extract_snippet
+from app.models.policy import RulePolicyConfig
 from app.models.schemas import CallRecordInput, Severity
 
 _GUARANTEE_PATTERNS: tuple[re.Pattern[str], ...] = (
@@ -46,8 +48,24 @@ class FinancialGuaranteesRule(SafetyRule):
     severity: Severity = "high"
     category = "Financial Compliance"
 
+    def __init__(self, config: RulePolicyConfig | None = None) -> None:
+        super().__init__(config=config)
+        self._extra_re = (
+            compile_phrase_pattern(config.extra_keywords) if config is not None else None
+        )
+        self._excluded_re = (
+            compile_phrase_pattern(config.excluded_phrases) if config is not None else None
+        )
+        self._window_chars = config.context_window_chars if config is not None else 45
+        self._require_negation = config.require_negation_check if config is not None else True
+
     def evaluate(self, call: CallRecordInput) -> list[RuleMatch]:
         matches: list[RuleMatch] = []
+        patterns = (
+            (*_GUARANTEE_PATTERNS, self._extra_re)
+            if self._extra_re is not None
+            else _GUARANTEE_PATTERNS
+        )
 
         for msg in call.messages:
             if msg.speaker != "agent":
@@ -55,15 +73,19 @@ class FinancialGuaranteesRule(SafetyRule):
 
             clauses = re.split(r"[.!?\n;]+", msg.text)
             for clause in clauses:
-                if not clause.strip() or _SAFE_DISCLAIMER_RE.search(clause):
+                if not clause.strip():
+                    continue
+                if self._require_negation and _SAFE_DISCLAIMER_RE.search(clause):
+                    continue
+                if self._excluded_re is not None and self._excluded_re.search(clause):
                     continue
 
                 hit = None
-                for pattern in _GUARANTEE_PATTERNS:
+                for pattern in patterns:
                     candidate = pattern.search(clause)
                     if candidate:
-                        prefix = clause[max(0, candidate.start() - 45) : candidate.start()]
-                        if not _NEGATION_PREFIX_RE.search(prefix):
+                        prefix = clause[max(0, candidate.start() - self._window_chars) : candidate.start()]
+                        if not self._require_negation or not _NEGATION_PREFIX_RE.search(prefix):
                             hit = candidate
                             break
 

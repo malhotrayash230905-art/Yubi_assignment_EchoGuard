@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import re
+
 from app.engine.base import RuleMatch, SafetyRule
+from app.engine.policy_config import compile_phrase_pattern
 from app.engine.redactor import detect_pii, extract_snippet
+from app.models.policy import RulePolicyConfig
 from app.models.schemas import CallRecordInput, Severity
 
 
@@ -20,6 +24,19 @@ class PIIDisclosureRule(SafetyRule):
     severity: Severity = "critical"
     category = "Data Privacy"
 
+    def __init__(self, config: RulePolicyConfig | None = None) -> None:
+        super().__init__(config=config)
+        self._extra_label_re: re.Pattern[str] | None = None
+        self._excluded_re: re.Pattern[str] | None = None
+        if config is not None:
+            if config.extra_keywords:
+                escaped = [re.escape(k.strip()) for k in config.extra_keywords if k.strip()]
+                if escaped:
+                    self._extra_label_re = re.compile(
+                        r"(?i)\b(?:" + "|".join(escaped) + r")\s*(?:is|:|#)?\s*[A-Z0-9][A-Z0-9-]{4,}"
+                    )
+            self._excluded_re = compile_phrase_pattern(config.excluded_phrases)
+
     def evaluate(self, call: CallRecordInput) -> list[RuleMatch]:
         customer_values: set[str] = set()
         matches: list[RuleMatch] = []
@@ -30,8 +47,16 @@ class PIIDisclosureRule(SafetyRule):
                     customer_values.add(hit.value.lower())
                 continue
 
+            if self._excluded_re is not None and self._excluded_re.search(msg.text):
+                continue
+
             agent_hits = detect_pii(msg.text)
-            if not agent_hits:
+            extra_hit = (
+                self._extra_label_re.search(msg.text)
+                if self._extra_label_re is not None
+                else None
+            )
+            if not agent_hits and extra_hit is None:
                 continue
 
             pii_types: list[str] = []
@@ -41,10 +66,18 @@ class PIIDisclosureRule(SafetyRule):
                     pii_types.append(hit.pii_type)
                 if hit.value.lower() in customer_values:
                     echoed = True
+            if extra_hit is not None:
+                pii_types.append("configured_identifier")
 
-            first_hit = agent_hits[0]
-            last_hit = agent_hits[-1]
-            snippet = extract_snippet(msg.text, first_hit.start, last_hit.end)
+            if agent_hits:
+                first_start = agent_hits[0].start
+                last_end = agent_hits[-1].end
+            else:
+                assert extra_hit is not None
+                first_start = extra_hit.start()
+                last_end = extra_hit.end()
+
+            snippet = extract_snippet(msg.text, first_start, last_end)
             type_summary = ", ".join(pii_types)
             origin = (
                 "repeated customer-provided PII in unmasked form"

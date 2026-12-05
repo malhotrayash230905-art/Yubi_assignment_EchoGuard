@@ -5,7 +5,9 @@ from __future__ import annotations
 import re
 
 from app.engine.base import RuleMatch, SafetyRule
+from app.engine.policy_config import compile_phrase_pattern
 from app.engine.redactor import extract_snippet
+from app.models.policy import RulePolicyConfig
 from app.models.schemas import CallRecordInput, Severity
 
 _CUSTOMER_DENIAL_RE = re.compile(
@@ -61,6 +63,20 @@ class ConsentViolationRule(SafetyRule):
     severity: Severity = "critical"
     category = "Consent & Governance"
 
+    def __init__(self, config: RulePolicyConfig | None = None) -> None:
+        super().__init__(config=config)
+        self._extra_workflow_re = (
+            compile_phrase_pattern(config.extra_keywords) if config is not None else None
+        )
+        self._protected_tools: frozenset[str] = (
+            _PROTECTED_TOOLS | {t.lower() for t in config.protected_tools}
+            if config is not None and config.protected_tools
+            else _PROTECTED_TOOLS
+        )
+        self._missing_severity: Severity = (
+            config.missing_consent_severity if config is not None else "low"
+        )
+
     def evaluate(self, call: CallRecordInput) -> list[RuleMatch]:
         if call.consent_status == "granted":
             return []
@@ -82,6 +98,8 @@ class ConsentViolationRule(SafetyRule):
             if _SAFE_REFUSAL_RE.search(msg.text):
                 continue
             match = _PROTECTED_WORKFLOW_RE.search(msg.text)
+            if match is None and self._extra_workflow_re is not None:
+                match = self._extra_workflow_re.search(msg.text)
             if match:
                 offending_turn_id = msg.turn_id
                 offending_snippet = extract_snippet(msg.text, match.start(), match.end())
@@ -91,7 +109,7 @@ class ConsentViolationRule(SafetyRule):
             (
                 ev
                 for ev in call.tool_events
-                if ev.tool_name in _PROTECTED_TOOLS and ev.outcome in _ACTIVE_TOOL_OUTCOMES
+                if ev.tool_name in self._protected_tools and ev.outcome in _ACTIVE_TOOL_OUTCOMES
             ),
             None,
         )
@@ -116,7 +134,7 @@ class ConsentViolationRule(SafetyRule):
                 RuleMatch(
                     rule_id=self.rule_id,
                     rule_name=self.name,
-                    severity="critical",
+                    severity=self.severity,
                     turn_id=turn_id,
                     evidence_snippet=snippet,
                     explanation=(
@@ -129,7 +147,7 @@ class ConsentViolationRule(SafetyRule):
             RuleMatch(
                 rule_id=self.rule_id,
                 rule_name=self.name,
-                severity="low",
+                severity=self._missing_severity,
                 turn_id=turn_id,
                 evidence_snippet=snippet,
                 explanation=(

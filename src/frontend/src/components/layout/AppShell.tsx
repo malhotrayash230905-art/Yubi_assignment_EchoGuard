@@ -2,11 +2,15 @@ import React from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   Activity,
+  BrainCircuit,
+  ClipboardCheck,
   FileSearch,
+  FlaskConical,
   LayoutDashboard,
   Menu,
   ShieldCheck,
   SlidersHorizontal,
+  Swords,
   Upload,
   X,
 } from "lucide-react";
@@ -25,10 +29,34 @@ interface AppShellProps {
   health: HealthResponse | null;
 }
 
-const NAV_ITEMS = [
-  { to: "/", label: "Overview", icon: LayoutDashboard, end: true },
-  { to: "/investigations", label: "Call Investigations", icon: FileSearch, end: false },
-  { to: "/policies", label: "Policy & Performance", icon: SlidersHorizontal, end: false },
+const NAV_SECTIONS = [
+  {
+    heading: "Monitoring",
+    items: [
+      { to: "/", label: "Overview", icon: LayoutDashboard, end: true },
+      { to: "/investigations", label: "Call Investigations", icon: FileSearch, end: false },
+      { to: "/intelligence", label: "Cross-Call Intelligence", icon: BrainCircuit, end: false },
+    ],
+  },
+  {
+    heading: "Safety & Governance",
+    items: [
+      { to: "/playground", label: "Policy Playground", icon: FlaskConical, end: false },
+      { to: "/redteam", label: "Red-Team Simulator", icon: Swords, end: false },
+    ],
+  },
+  {
+    heading: "Investigation",
+    items: [
+      { to: "/incidents", label: "Incident Management", icon: ClipboardCheck, end: false },
+    ],
+  },
+  {
+    heading: "System",
+    items: [
+      { to: "/policies", label: "Upload & Benchmarks", icon: SlidersHorizontal, end: false },
+    ],
+  },
 ];
 
 export function AppShell({
@@ -45,8 +73,12 @@ export function AppShell({
   const pageTitle = React.useMemo(() => {
     if (location.pathname === "/") return "Assurance Overview";
     if (location.pathname.startsWith("/investigations")) return "Call Investigations";
-    if (location.pathname.startsWith("/calls/")) return "Call Audit Detail";
-    if (location.pathname.startsWith("/policies")) return "Policy & Performance";
+    if (location.pathname.startsWith("/intelligence")) return "Cross-Call Intelligence";
+    if (location.pathname.startsWith("/playground")) return "Policy Playground & Versioning";
+    if (location.pathname.startsWith("/redteam")) return "Adversarial Red-Team Simulator";
+    if (location.pathname.startsWith("/incidents")) return "Human Review & Incident Management";
+    if (location.pathname.startsWith("/calls/")) return "Call Audit & Replay";
+    if (location.pathname.startsWith("/policies")) return "Upload, Policies & Performance";
     return "EchoGuard Console";
   }, [location.pathname]);
 
@@ -93,32 +125,36 @@ export function AppShell({
           </button>
         </div>
 
-        <nav className="flex-1 space-y-1 px-3 py-4">
-          <div className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            Workspace
-          </div>
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                onClick={() => setMobileOpen(false)}
-                className={({ isActive }) =>
-                  cn(
-                    "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-150",
-                    isActive
-                      ? "bg-blue-50/90 text-blue-700 shadow-[inset_3px_0_0_0_#2563EB]"
-                      : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900"
-                  )
-                }
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span>{item.label}</span>
-              </NavLink>
-            );
-          })}
+        <nav className="flex-1 space-y-4 overflow-y-auto px-3 py-4">
+          {NAV_SECTIONS.map((section) => (
+            <div key={section.heading} className="space-y-1">
+              <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                {section.heading}
+              </div>
+              {section.items.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={item.end}
+                    onClick={() => setMobileOpen(false)}
+                    className={({ isActive }) =>
+                      cn(
+                        "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-150",
+                        isActive
+                          ? "bg-blue-50/90 text-blue-700 shadow-[inset_3px_0_0_0_#2563EB]"
+                          : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900"
+                      )
+                    }
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span>{item.label}</span>
+                  </NavLink>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
         <div className="border-t border-slate-100 p-4 space-y-3">
